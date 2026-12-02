@@ -95,8 +95,12 @@ function list() {
 }
 function setF(i) { filter = i === '' ? '' : VARS[i]; list(); }
 
+/** นับการกดโทร/นำทาง (ครั้งเดียวต่อเครื่องต่อสวนต่อวัน นับที่ Worker) ไม่เก็บข้อมูลผู้ใช้ */
+let CUR = '';
+function clk(kind) { try { navigator.sendBeacon(WORKER_URL + '/api/click', JSON.stringify({ farmId: CUR, kind })); } catch (e) { /* ignore */ } }
 function detail(id) {
   const f = D.farms.find((x) => x.farm_id === id);
+  CUR = id;
   if (!f) { location.hash = ''; return; }
   const cover = safeUrl(f.cover_photo_url || photoOf(f)), av = safeUrl(f.owner_photo_url);
   const vs = varietiesOf(f).map((v) => ({ v, ...primary(lotsOf(f.farm_id, v)) }));
@@ -115,9 +119,9 @@ function detail(id) {
     <h3>ไทม์ไลน์รูปจากสวน</h3>
     ${groups.length ? groups.map((g) => `<p class="mu" style="margin:10px 0 4px">${esc(g)}</p><div class="tl">${photos.filter((p) => (p.variety || 'บรรยากาศสวน') === g)
       .map((p) => `<figure><img loading="lazy" src="${safeUrl(p.url)}" alt="${esc(g)} ระยะ${esc(STAGES[p.stage])}"><figcaption>${STAGES[p.stage]} · ถ่ายเมื่อ ${dt(p.at)}</figcaption></figure>`).join('')}</div>`).join('') : '<p class="mu">สวนยังไม่ได้ส่งรูป</p>'}
-    <div class="btns">${tel ? `<a class="pri" href="tel:${tel}">โทร ${esc(f.phone)}</a>` : ''}${line ? `<a href="${line}">LINE ของสวน</a>` : ''}
+    <div class="btns">${tel ? `<a class="pri" href="tel:${tel}" onclick="clk('tel')">โทร ${esc(f.phone)}</a>` : ''}${line ? `<a href="${line}">LINE ของสวน</a>` : ''}
       ${safeUrl(f.facebook_url) ? `<a href="${safeUrl(f.facebook_url)}">Facebook</a>` : ''}
-      ${f.lat && f.lng ? `<a href="https://www.google.com/maps/search/?api=1&query=${f.lat},${f.lng}">นำทางไปสวน</a>` : ''}</div>
+      ${f.lat && f.lng ? `<a href="https://www.google.com/maps/search/?api=1&query=${f.lat},${f.lng}" onclick="clk('map')">นำทางไปสวน</a>` : ''}</div>
     ${tel ? `<p class="mu">โทร ${esc(f.phone)}</p>` : ''}
   </div></article>`;
   window.scrollTo(0, 0);

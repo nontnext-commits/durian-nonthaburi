@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>แดชบอร์ดติดตามผล · ทุเรียนนนท์</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600&display=swap" rel="stylesheet">
+<style>
+.viz-root{color-scheme:light;--bg:#f6f5f1;--surface:#fcfcfb;--line:#e4e2da;--grid:#ecebe5;--ink:#0b0b0b;--ink2:#52514e;--mute:#7a7974;
+  --s1:#2a78d6;--s1l:#86b6ef;--s2:#eb6834;--s3:#1baf7a;--warn:#946000;--warnbg:#fbf0d9;--ok:#0a6b35;--okbg:#e5f4e4}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--bg:#121211;--surface:#1a1a19;--line:#33332f;--grid:#2a2a27;
+  --ink:#f0efec;--ink2:#c3c2b7;--mute:#9a998f;--s1:#3987e5;--s1l:#184f95;--s2:#d95926;--s3:#199e70;--warn:#e0b45a;--warnbg:#3a2e14;--ok:#7fd29a;--okbg:#17321f}}
+*{box-sizing:border-box}
+body{margin:0}
+.viz-root{background:var(--bg);color:var(--ink);font-family:'Sarabun',system-ui,sans-serif;line-height:1.55;min-height:100vh}
+.wrap{max-width:1120px;margin:0 auto;padding:18px 16px 40px}
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px;margin-bottom:14px}
+h1{font-size:24px;margin:0}.sub{color:var(--ink2);font-size:14px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:6px 14px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile .k{font-size:14px;color:var(--ink2)}.tile .v{font-size:30px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.tile .u{font-size:15px;font-weight:400;color:var(--ink2)}.tile .d{font-size:13px;color:var(--mute)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media(max-width:820px){.grid2{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.card h2{font-size:17px;margin:0}.card .lead{font-size:14px;color:var(--ink2);margin:2px 0 10px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--ink2);margin-bottom:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.vrow{display:grid;grid-template-columns:110px 1fr 1fr;gap:4px 14px;align-items:center;font-size:14px}
+.vrow .hd{font-size:13px;color:var(--mute)}
+.bar{display:flex;align-items:center;gap:6px;height:22px}
+.bar .tr{flex:1;display:flex;height:14px;gap:2px}
+.bar .tr span{display:block;height:100%}
+.bar .tr span:last-child{border-radius:0 4px 4px 0}
+.bar b{font-weight:400;font-size:13px;color:var(--ink2);min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+svg text{font-family:'Sarabun',system-ui,sans-serif}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--ink2);font-size:13px;border-bottom:1px solid var(--line);padding:6px 8px;white-space:nowrap}
+td{border-bottom:1px solid var(--grid);padding:7px 8px;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;font-size:12px;border-radius:999px;padding:0 8px;white-space:nowrap}
+.badge.w{background:var(--warnbg);color:var(--warn)}.badge.o{background:var(--okbg);color:var(--ok)}
+.scroll{overflow-x:auto}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:var(--surface);font-size:13px;padding:6px 10px;border-radius:8px;opacity:0;transition:opacity .1s;z-index:9;max-width:240px}
+.login{max-width:380px;margin:60px auto;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px}
+.login input{font:inherit;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin:8px 0;background:var(--bg);color:var(--ink)}
+.demo{background:#fff4d6;color:#7a5200;text-align:center;padding:7px 12px;font-size:14px}
+.foot{color:var(--mute);font-size:13px;margin-top:6px}
+.hit{cursor:default}
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div id="demo" class="demo" hidden>หน้าจำลอง · ตัวเลขทั้งหมดเป็นข้อมูลสมมติ</div>
+<div class="wrap" id="app"><p class="sub">กำลังโหลด…</p></div>
+<div id="tip"></div>
+</div>
+<script>
+const WORKER_URL = 'https://durian-nonthaburi.nontnext.workers.dev';
+const DEMO = false; // หน้าจำลองตั้งเป็น true
+const TM = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Number(n || 0).toLocaleString('th-TH');
+const dshort = (iso) => { const d = new Date(iso); return isNaN(d) ? '-' : `${d.getDate()} ${TM[d.getMonth()]}`; };
+const daysAgo = (iso) => { const d = new Date(iso); return isNaN(d) ? null : Math.floor((Date.now() - d) / 864e5); };
+const app = document.getElementById('app');
+const tip = document.getElementById('tip');
+const store = { get: (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }, del: (k) => { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } } };
+
+/* ---------- tooltip ---------- */
+document.addEventListener('mousemove', (e) => {
+  const t = e.target.closest('[data-tip]');
+  if (!t) { tip.style.opacity = 0; return; }
+  tip.innerHTML = t.getAttribute('data-tip');
+  const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px'; tip.style.opacity = 1;
+});
+
+/* ---------- โหลดข้อมูล ---------- */
+async function load(fresh) {
+  if (DEMO) return render(demoData());
+  const key = store.get('dash_key');
+  if (!key) return login();
+  try {
+    const r = await fetch(WORKER_URL + '/api/dashboard', { method: 'POST', body: JSON.stringify({ key, fresh: !!fresh }) });
+    if (r.status === 401) { store.del('dash_key'); return login('รหัสไม่ถูกต้อง'); }
+    render(await r.json());
+  } catch (e) { app.innerHTML = '<p class="sub">โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง</p>'; }
+}
+function login(err) {
+  app.innerHTML = `<form class="login" onsubmit="event.preventDefault();store.set('dash_key',this.k.value.trim());load()">
+    <h1 style="font-size:20px">แดชบอร์ดติดตามผล</h1><p class="sub">สำหรับเจ้าหน้าที่ ใส่รหัสแดชบอร์ดที่ได้รับ</p>
+    <input name="k" type="password" autocomplete="current-password" required placeholder="รหัสแดชบอร์ด">
+    ${err ? `<p style="color:var(--warn);margin:0 0 8px">${esc(err)}</p>` : ''}<button type="submit">เข้าดู</button></form>`;
+}
+
+/* ---------- ส่วนประกอบ ---------- */
+const tile = (k, v, u, d) => `<div class="tile"><div class="k">${k}</div><div class="v">${v}${u ? ` <span class="u">${u}</span>` : ''}</div>${d ? `<div class="d">${d}</div>` : ''}</div>`;
+
+/** คอลัมน์แนวตั้ง (stacked) ด้วย SVG: cats = ป้ายแกน x, series = [{name,color,values}] */
+function columns(cats, series, opt = {}) {
+  const W = 520, H = 220, L = 34, R = 8, T = 10, B = 28;
+  const tot = cats.map((_, i) => series.reduce((s, x) => s + (x.values[i] || 0), 0));
+  const max = Math.max(1, ...tot);
+  const step = niceStep(max), top = Math.ceil(max / step) * step;
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  const bw = (W - L - R) / cats.length;
+  let g = '';
+  for (let v = 0; v <= top; v += step) g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" style="stroke:var(--grid)"/><text x="${L - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" style="fill:var(--mute)">${fmt(v)}</text>`;
+  cats.forEach((c, i) => {
+    const x = L + i * bw + bw * 0.18, w = bw * 0.64;
+    let acc = 0;
+    const segs = series.map((s, si) => ({ s, si, v: s.values[i] || 0 })).filter((z) => z.v > 0);
+    segs.forEach((z, k) => {
+      const y0 = y(acc), y1 = y(acc + z.v); acc += z.v;
+      const h = Math.max(0, y0 - y1 - (k < segs.length - 1 ? 2 : 0));
+      const isTop = k === segs.length - 1, r = isTop ? Math.min(4, h) : 0;
+      g += isTop
+        ? `<path d="M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + w - r} Q${x + w},${y1} ${x + w},${y1 + r} V${y0} Z" style="fill:${z.s.color}"/>`
+        : `<rect x="${x}" y="${y0 - h}" width="${w}" height="${h}" style="fill:${z.s.color}"/>`;
+    });
+    const tipTxt = `<b>${esc(opt.tipCat ? opt.tipCat(i) : c)}</b><br>` + series.map((s) => `${esc(s.name)}: ${fmt(s.values[i])}`).join('<br>');
+    g += `<rect class="hit" x="${L + i * bw}" y="${T}" width="${bw}" height="${H - T - B}" fill="transparent" data-tip="${esc(tipTxt)}"/>`;
+    if (!opt.skip || i % opt.skip === 0 || i === cats.length - 1) g += `<text x="${L + i * bw + bw / 2}" y="${H - 9}" font-size="11" text-anchor="middle" style="fill:var(--mute)">${esc(c)}</text>`;
+  });
+  g += `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" style="stroke:var(--line)"/>`;
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(opt.label || '')}">${g}</svg>`;
+}
+function niceStep(max) { const raw = max / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p; }
+const legend = (items) => `<div class="legend">${items.map(([n, c]) => `<span><i style="background:${c}"></i>${esc(n)}</span>`).join('')}</div>`;
+
+/* ---------- หน้าแดชบอร์ด ---------- */
+function render(d) {
+  const L = d.leads30, rate = L.resolved ? Math.round(L.sold / L.resolved * 100) : null;
+  const vs = d.by_variety.filter((v) => v.ready + v.young + v.demand30 > 0 || v.farms > 0);
+  const maxS = Math.max(1, ...vs.map((v) => v.ready + v.young)), maxD = Math.max(1, ...vs.map((v) => v.demand30));
+  const short = vs.filter((v) => v.demand30 >= 5 && v.ready + v.young === 0).map((v) => v.variety);
+
+  const vRows = vs.map((v) => {
+    const sw = (v.ready + v.young) / maxS * 100, dw = v.demand30 / maxD * 100;
+    const rp = v.ready + v.young ? v.ready / (v.ready + v.young) * sw : 0, yp = sw - rp;
+    const st = `<b>${esc(v.variety)}</b><br>พร้อมตัด ${fmt(v.ready)} ลูก<br>ผลเล็ก/เปิดจอง ${fmt(v.young)} ลูก<br>${v.farms} สวน · ${fmt(v.trees)} ต้น`;
+    const dt = `<b>${esc(v.variety)}</b><br>ลูกค้าถามหา ${fmt(v.demand30)} ครั้ง<br>ติดต่อสวน ${fmt(v.leads30)} ครั้ง`;
+    return `<div>${esc(v.variety)} <span class="sub" style="font-size:12px">${v.farms} สวน</span></div>
+      <div class="bar hit" data-tip="${esc(st)}"><div class="tr">${rp ? `<span style="width:${rp}%;background:var(--s1)"></span>` : ''}${yp ? `<span style="width:${yp}%;background:var(--s1l)"></span>` : ''}</div><b>${fmt(v.ready + v.young)}</b></div>
+      <div class="bar hit" data-tip="${esc(dt)}"><div class="tr">${dw ? `<span style="width:${dw}%;background:var(--s2)"></span>` : ''}</div><b>${fmt(v.demand30)}</b></div>`;
+  }).join('');
+
+  const hm = d.harvest_months;
+  const wk = d.leads_weekly;
+  const rows = d.farm_rows.map((f) => {
+    const a = daysAgo(f.last_update);
+    const stale = f.active > 0 && (a === null || a > 14);
+    return `<tr><td>${esc(f.farm_name)}<div class="sub" style="font-size:12px">${esc(f.farm_id)} · ${esc(f.tambon)}</div></td>
+      <td>${esc(f.varieties.join(', '))}</td><td class="n">${fmt(f.remaining)}</td><td class="n">${fmt(f.sold12m)}</td>
+      <td class="n">${fmt(f.leads30)}</td><td class="n">${fmt(f.sold30)}</td>
+      <td>${a === null ? '-' : a === 0 ? 'วันนี้' : a + ' วันก่อน'} ${stale ? '<span class="badge w">⚠ ควรอัปเดต</span>' : f.active ? '<span class="badge o">✓ ปกติ</span>' : ''}</td></tr>`;
+  }).join('');
+
+  app.innerHTML = `
+  <div class="top"><div><h1>แดชบอร์ดติดตามผล ทุเรียนนนท์</h1>
+    <div class="sub">ข้อมูล ณ ${new Date(d.generated_at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })} · ตัวเลขการติดต่อและความต้องการนับย้อนหลัง 30 วัน</div></div>
+    <div>${DEMO ? '' : '<button onclick="load(true)">รีเฟรช</button> <button onclick="store.del(\'dash_key\');login()">ออก</button>'}</div></div>
+
+  <div class="tiles">
+    ${tile('สวนที่ยืนยันแล้ว', fmt(d.farms.verified), 'สวน', `รอยืนยัน ${d.farms.pending} · ขอข้อมูลเพิ่ม ${d.farms.need_info} · ${fmt(d.farms.trees)} ต้น`)}
+    ${tile('ผลผลิตพร้อมตัด', fmt(d.stock.ready), 'ลูก', `ผลเล็ก/เปิดจอง ${fmt(d.stock.young)} ลูก · ดอกบาน ${d.stock.blooming_lots} รุ่น`)}
+    ${tile('ขาย/จองแล้ว', fmt(d.sold12m), 'ลูก', `12 เดือนล่าสุด · เสียหาย ${fmt(d.lost12m)} ลูก`)}
+    ${tile('การติดต่อสวน', fmt(L.total), 'ครั้ง', `LINE ${fmt(L.line)} · เว็บ ${fmt(L.web)}`)}
+    ${tile('อัตราขายสำเร็จ', rate === null ? '-' : rate, rate === null ? '' : '%', `ขายได้ ${L.sold} จาก ${L.resolved} ที่สวนตอบแล้ว · รอตอบ ${L.pending}`)}
+    ${tile('ลูกค้าใน LINE', fmt(d.customers.total), 'คน', `ใหม่ 30 วัน ${fmt(d.customers.new30)} คน`)}
+  </div>
+
+  <div class="card"><h2>ผลผลิตเทียบความต้องการ รายพันธุ์</h2>
+    <p class="lead">${short.length ? `ลูกค้าถามหา <b>${esc(short.join(', '))}</b> แต่ยังไม่มีผลผลิตในระบบ` : 'ซ้าย: ผลผลิตคงเหลือที่บันทึกในระบบ · ขวา: จำนวนครั้งที่ลูกค้าถามหาใน 30 วัน (จากปุ่มเลือกพันธุ์และคำถาม AI)'}</p>
+    ${legend([['พร้อมตัด', 'var(--s1)'], ['ผลเล็ก/เปิดจอง', 'var(--s1l)'], ['ลูกค้าถามหา', 'var(--s2)']])}
+    <div class="vrow"><div class="hd">พันธุ์</div><div class="hd">ผลผลิตคงเหลือ (ลูก)</div><div class="hd">ลูกค้าถามหา (ครั้ง)</div>${vRows || '<div class="sub">ยังไม่มีข้อมูล</div>'}</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card"><h2>รุ่นที่คาดว่าจะตัด 6 เดือนข้างหน้า</h2>
+      <p class="lead">${hm.some((m) => m.lots) ? `เดือนที่ผลผลิตออกมากสุด: ${(() => { const m = hm.reduce((a, b) => (b.lots > a.lots ? b : a)); return `${TM[+m.month.slice(5) - 1]} ${m.lots} รุ่น จาก ${m.farms} สวน`; })()}` : 'ยังไม่มีรุ่นที่บันทึกดอกบาน'}</p>
+      ${columns(hm.map((m) => TM[+m.month.slice(5) - 1]), [{ name: 'จำนวนรุ่น', color: 'var(--s1)', values: hm.map((m) => m.lots) }],
+        { label: 'จำนวนรุ่นที่คาดตัดรายเดือน', tipCat: (i) => `${TM[+hm[i].month.slice(5) - 1]} ${+hm[i].month.slice(0, 4) + 543} · ${hm[i].farms} สวน${hm[i].fruit ? ` · ~${fmt(hm[i].fruit)} ลูก` : ''}` })}
+      <p class="foot">นับจากช่วงคาดตัด (วันดอกบาน + DAB ของพันธุ์) · 1 รุ่น = ดอกบาน 1 ครั้งของ 1 พันธุ์ใน 1 สวน</p></div>
+    <div class="card"><h2>การติดต่อสวนรายสัปดาห์</h2>
+      <p class="lead">12 สัปดาห์ล่าสุด ผลลัพธ์ตามที่เกษตรกรตอบในบอท</p>
+      ${legend([['ขายแล้ว', 'var(--s1)'], ['ไม่ได้ขาย', 'var(--s2)'], ['รอเกษตรกรตอบ', 'var(--s3)']])}
+      ${columns(wk.map((w) => dshort(w.week_start)), [
+        { name: 'ขายแล้ว', color: 'var(--s1)', values: wk.map((w) => w.sold) },
+        { name: 'ไม่ได้ขาย', color: 'var(--s2)', values: wk.map((w) => w.not_sold) },
+        { name: 'รอเกษตรกรตอบ', color: 'var(--s3)', values: wk.map((w) => w.pending) }],
+        { label: 'การติดต่อสวนรายสัปดาห์', skip: 2, tipCat: (i) => `สัปดาห์เริ่ม ${dshort(wk[i].week_start)}` })}</div>
+  </div>
+
+  <div class="card"><h2>รายสวน</h2>
+    <p class="lead">เรียงตามผลผลิตคงเหลือ · "ควรอัปเดต" คือสวนที่มีรุ่นกำลังพัฒนาแต่ไม่ได้อัปเดตเกิน 14 วัน ควรโทรสอบถาม</p>
+    <div class="scroll"><table><thead><tr><th>สวน</th><th>พันธุ์</th><th class="n">คงเหลือ (ลูก)</th><th class="n">ขาย/จอง 12 เดือน</th><th class="n">ติดต่อ 30 วัน</th><th class="n">ขายสำเร็จ</th><th>อัปเดตล่าสุด</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="7" class="sub">ยังไม่มีสวนที่ยืนยันแล้ว</td></tr>'}</tbody></table></div>
+  </div>
+  <p class="foot">ระบบไม่เก็บราคาซื้อขาย · "ขายสำเร็จ" นับจากที่เกษตรกรตอบในบอทหลังมีลูกค้าติดต่อ · การติดต่อจากเว็บนับครั้งเดียวต่อเครื่องต่อสวนต่อวัน</p>`;
+}
+
+/* ---------- ข้อมูลจำลอง ---------- */
+function demoData() {
+  const now = new Date(), iso = (d) => new Date(now - d * 864e5).toISOString();
+  const months = [...Array(6)].map((_, i) => { const m = new Date(now.getFullYear(), now.getMonth() + i, 1); return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`; });
+  const mon = new Date(now); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  const wk = [[1, 0, 0], [0, 1, 0], [2, 1, 0], [1, 0, 0], [3, 1, 0], [2, 2, 0], [4, 1, 0], [5, 2, 0], [6, 2, 1], [8, 3, 1], [7, 2, 3], [4, 1, 6]];
+  return {
+    generated_at: now.toISOString(),
+    farms: { verified: 14, pending: 3, need_info: 1, trees: 612 },
+    stock: { ready: 420, young: 1180, blooming_lots: 9 },
+    sold12m: 2365, lost12m: 140,
+    leads30: { total: 46, sold: 24, not_sold: 9, pending: 13, line: 31, web: 15, resolved: 33 },
+    demand30: 210,
+    customers: { total: 386, active30: 0, new30: 92 },
+    by_variety: [
+      { variety: 'หมอนทอง', farms: 11, trees: 340, ready: 260, young: 700, demand30: 88, leads30: 21 },
+      { variety: 'ก้านยาว', farms: 7, trees: 120, ready: 90, young: 260, demand30: 61, leads30: 14 },
+      { variety: 'ชะนี', farms: 4, trees: 60, ready: 40, young: 120, demand30: 12, leads30: 3 },
+      { variety: 'กระดุมทอง', farms: 3, trees: 34, ready: 30, young: 60, demand30: 8, leads30: 2 },
+      { variety: 'ทองย้อยฉัตร', farms: 2, trees: 14, ready: 0, young: 40, demand30: 17, leads30: 4 },
+      { variety: 'กบแม่เฒ่า', farms: 1, trees: 6, ready: 0, young: 0, demand30: 14, leads30: 1 },
+      { variety: 'กำปั่นเหลือง', farms: 1, trees: 4, ready: 0, young: 0, demand30: 6, leads30: 1 },
+      { variety: 'ลวง', farms: 1, trees: 34, ready: 0, young: 0, demand30: 4, leads30: 0 }],
+    harvest_months: months.map((m, i) => ({ month: m, lots: [3, 6, 2, 9, 14, 7][i], farms: [3, 5, 2, 7, 11, 6][i], fruit: [420, 760, 180, 240, 0, 0][i] })),
+    leads_weekly: wk.map((w, i) => ({ week_start: new Date(mon - (11 - i) * 7 * 864e5).toISOString(), sold: w[0], not_sold: w[1], pending: w[2] })),
+    farm_rows: [
+      ['DUR-004', 'สวนเกษตรบางไผ่', 'บางไผ่', ['หมอนทอง', 'กระดุมทอง'], 2, 310, 420, 9, 6, 1],
+      ['DUR-001', 'สวนลุงสมบัติ', 'บางกร่าง', ['หมอนทอง', 'ก้านยาว'], 3, 280, 610, 12, 7, 2],
+      ['DUR-002', 'สวนป้าบุญมี', 'บางรักน้อย', ['ก้านยาว', 'ทองย้อยฉัตร', 'กบแม่เฒ่า'], 3, 180, 350, 8, 4, 0],
+      ['DUR-007', 'สวนสองพี่น้อง', 'บางกระสอ', ['หมอนทอง'], 1, 150, 200, 4, 2, 21],
+      ['DUR-003', 'สวนบ้านไทรม้า', 'ไทรม้า', ['หมอนทอง', 'ชะนี'], 2, 120, 260, 5, 3, 3],
+      ['DUR-009', 'สวนลุงเชิด', 'ท่าทราย', ['ก้านยาว', 'ลวง'], 1, 60, 90, 2, 1, 18],
+      ['DUR-011', 'สวนริมคลองอ้อม', 'บางไผ่', ['ชะนี', 'กำปั่นเหลือง'], 0, 0, 140, 1, 0, 40]]
+      .map(([farm_id, farm_name, tambon, varieties, active, remaining, sold12m, leads30, sold30, ago]) =>
+        ({ farm_id, farm_name, tambon, varieties, active, remaining, sold12m, leads30, sold30, last_update: iso(ago) }))
+  };
+}
+if (DEMO) document.getElementById('demo').hidden = false;
+load();
+</script>
+</body>
+</html>
