@@ -85,8 +85,16 @@ async function load(fresh) {
   try {
     const r = await fetch(WORKER_URL + '/api/dashboard', { method: 'POST', body: JSON.stringify({ key, fresh: !!fresh }) });
     if (r.status === 401) { store.del('dash_key'); return login('รหัสไม่ถูกต้อง'); }
-    render(await r.json());
-  } catch (e) { app.innerHTML = '<p class="sub">โหลดข้อมูลไม่สำเร็จ ลองใหม่อีกครั้ง</p>'; }
+    const d = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
+    if (!r.ok || d.error) return fail(d.error === 'unknown_action'
+      ? 'Apps Script ยังไม่มีไฟล์ Dashboard.gs หรือยังไม่ได้ Deploy เป็น New version'
+      : 'ระบบตอบกลับ: ' + (d.error || 'HTTP ' + r.status));
+    render(d);
+  } catch (e) { fail('เชื่อมต่อ Worker ไม่ได้ (ตรวจ ALLOWED_ORIGIN และอินเทอร์เน็ต) · ' + (e.message || e)); }
+}
+function fail(msg) {
+  app.innerHTML = `<div class="login"><h1 style="font-size:20px">โหลดข้อมูลไม่สำเร็จ</h1><p class="sub">${esc(msg)}</p>
+    <button onclick="load(true)">ลองใหม่</button> <button onclick="store.del('dash_key');login()">ใส่รหัสใหม่</button></div>`;
 }
 function login(err) {
   app.innerHTML = `<form class="login" onsubmit="event.preventDefault();store.set('dash_key',this.k.value.trim());load()">
