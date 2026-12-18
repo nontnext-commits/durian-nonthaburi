@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>อัปเดตผลผลิต</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.hd{background:#1f3a2b;color:#faf6ea;margin:-14px -14px 14px;padding:16px 18px}
+.hd h1{font-size:26px;margin:0}.hd p{margin:0;color:#cfe0d2;font-size:15px}
+.vc h2{font-size:21px;margin:0}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.pill{display:inline-block;font-size:15px;border-radius:8px;padding:3px 10px;margin:8px 0 4px;background:#e5f4e4;color:#0a6b35}
+.pill.wa{background:#fbf0d9;color:#7a5200}
+.fr{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px}
+.fr label{font-size:18px;font-weight:600}
+.big{display:flex;align-items:center;border:2px solid #2f6b45;border-radius:12px;background:#fff;height:54px}
+.big button{width:52px;height:50px;border:none;background:none;font-size:26px;color:#2f6b45;padding:0}
+.big input{width:64px;border:none;text-align:center;font-size:22px;font-weight:700;padding:0;background:none}
+.off{background:var(--soft);border:none}.off h2{color:var(--mute);font-size:19px}
+.why{background:#f3f6fb;border:1.5px solid #c9d6ea;border-radius:12px;padding:12px;margin-top:12px}
+.why p{margin:0 0 10px}
+.why .b3{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.why .b3 button:first-child{grid-column:1/-1}
+.why button.sel{background:#2a78d6;border-color:#2a78d6;color:#fff;font-weight:700}
+.wv{display:flex;align-items:center;gap:10px;font-size:16px;margin-top:10px;min-height:44px}.wv input{width:24px;height:24px}
+.ok{background:var(--accbg);color:var(--acctx);border-radius:12px;padding:14px;font-size:18px;text-align:center}
+</style>
+<script src="config.js"></script>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+</head>
+<body>
+<div class="wrap">
+  <div class="hd"><p id="farm">กำลังโหลด…</p><h1 id="title">อัปเดตผลผลิต</h1><p id="hint"></p></div>
+  <div id="list"></div>
+  <p class="mu" id="foot"></p>
+  <div class="err" id="err" role="alert"></div>
+</div>
+<div class="bar"><div class="in"><button class="pri" id="save" onclick="save()" style="height:54px;font-size:20px">บันทึก</button></div></div>
+<script>
+const C = window.APP_CONFIG;
+const NAMES = { 1: 'ดอกบาน', 2: 'ลูกเล็ก', 3: 'พร้อมตัด' };
+const HINTS = { 1: 'กี่ต้นที่ดอกบาน แก้ตัวเลขได้ทุกวัน', 2: 'กี่ต้นที่ติดลูก และประมาณกี่ลูก', 3: 'ตอนนี้มีลูกที่ยังขายได้กี่ลูก' };
+const TM = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+let token = null, ctx = null, S = 1, rows = [];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const d = (iso) => { const x = new Date(iso); return isNaN(x) ? '' : `${x.getDate()} ${TM[x.getMonth()]}`; };
+const range = (l) => l.harvest_from ? `คาดตัด ${d(l.harvest_from)}–${d(l.harvest_to)}` : '';
+const num = (v) => parseInt(String(v).replace(/[๐-๙]/g, (c) => '๐๑๒๓๔๕๖๗๘๙'.indexOf(c)).replace(/\D/g, ''), 10) || 0;
+const err = (m) => { $('err').textContent = m || ''; };
+const post = async (path, body) => {
+  const r = await fetch(C.WORKER_URL + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken: token, ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(j.error || 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง');
+  return j;
+};
+
+function stageParam() {
+  const q = new URLSearchParams(location.search);
+  let s = q.get('s');
+  if (!s && q.get('liff.state')) s = new URLSearchParams(q.get('liff.state').replace(/^[^?]*\?/, '')).get('s');
+  s = Number(s);
+  return [1, 2, 3].includes(s) ? s : 1;
+}
+
+async function init() {
+  S = stageParam();
+  $('title').textContent = NAMES[S];
+  $('hint').textContent = HINTS[S];
+  document.title = 'อัปเดต' + NAMES[S];
+  try {
+    await liff.init({ liffId: C.LIFF_TABLE_ID });
+    if (!liff.isLoggedIn()) { liff.login({ redirectUri: location.href }); return; }
+    token = liff.getIDToken();
+    S = stageParam();
+    $('title').textContent = NAMES[S]; $('hint').textContent = HINTS[S];
+    await load();
+  } catch (e) { $('farm').textContent = 'เปิดหน้านี้จากเมนูใน LINE OA เกษตรกร'; }
+}
+
+async function load() {
+  ctx = await post('/api/myfarm', {});
+  if (!ctx.farm) { $('farm').textContent = 'บัญชีนี้ยังไม่ได้ผูกกับสวน ลงทะเบียนก่อนครับ'; $('save').style.display = 'none'; return; }
+  const today = new Date();
+  $('farm').textContent = `${ctx.farm.farm_name} · วันนี้ ${today.getDate()} ${TM[today.getMonth()]}`;
+  build();
+  render();
+}
+
+function build() {
+  const lots = ctx.lots.filter((l) => l.stage < 4);
+  if (S === 1) {
+    rows = ctx.varieties.filter((v) => v.bearing > 0).map((v) => {
+      const bl = lots.filter((l) => l.variety === v.variety && l.stage === 1).sort((a, b) => new Date(b.bloom_date) - new Date(a.bloom_date))[0];
+      return { variety: v.variety, bearing: v.bearing, lot: bl, trees: bl ? bl.trees_bloom || 0 : 0, orig: bl ? bl.trees_bloom || 0 : 0, newWave: false };
+    });
+  } else if (S === 2) {
+    rows = lots.filter((l) => l.stage === 1 || l.stage === 2).map((l) => ({ lot: l, trees: l.trees_fruit || 0, fruit: l.stage === 2 ? l.remaining || 0 : 0, orig: [l.trees_fruit || 0, l.stage === 2 ? l.remaining || 0 : 0] }));
+  } else {
+    rows = lots.filter((l) => l.stage === 2 || l.stage === 3).map((l) => ({ lot: l, ready: l.stage === 3 ? l.remaining || 0 : 0, prev: l.stage === 3 ? l.remaining || 0 : 0, reason: '', lost: 0 }));
+  }
+}
+
+const multi = (l) => ctx.lots.filter((x) => x.variety === l.variety && x.stage > 0 && x.stage < 4).length > 1 || l.wave > 1;
+const lname = (l) => multi(l) ? `${l.variety} · รุ่นที่ ${l.wave}` : l.variety;
+const stepper = (id, val, i, k, big) => `<div class="big"><button type="button" aria-label="ลด" onclick="bump(${i},'${k}',-1,${big || 1})">−</button><input id="${id}" inputmode="numeric" value="${val}" oninput="setV(${i},'${k}',this.value)"><button type="button" aria-label="เพิ่ม" onclick="bump(${i},'${k}',1,${big || 1})">+</button></div>`;
+
+function render() {
+  let html = '';
+  if (S === 1) {
+    html = rows.map((r, i) => `<div class="card vc">
+      <div class="top"><h2>${esc(r.variety)}</h2><span class="mu">ให้ผลได้ ${r.bearing} ต้น</span></div>
+      <span class="pill ${r.lot ? '' : 'wa'}">${r.lot ? `รุ่นที่ ${r.lot.wave} · บานเมื่อ ${d(r.lot.bloom_date)} · ${range(r.lot)}` : 'ยังไม่มีดอกบาน'}</span>
+      <div class="fr"><label for="a${i}">ดอกบานกี่ต้น</label>${stepper('a' + i, r.trees, i, 'trees')}</div>
+      ${r.lot ? `<label class="wv"><input type="checkbox" ${r.newWave ? 'checked' : ''} onchange="rows[${i}].newWave=this.checked;if(this.checked){rows[${i}].trees=0};render()">เป็นดอกชุดใหม่ (ดอกบานรุ่นใหม่)</label>` : ''}
+    </div>`).join('');
+    const young = ctx.varieties.filter((v) => !v.bearing);
+    $('foot').textContent = young.length ? `ต้นที่ปลูกไม่ถึง ${ctx.bearingAge || 5} ปี (${young.map((v) => v.variety).join(', ')}) ไม่แสดงในหน้านี้ เพราะยังไม่ให้ผล` : '';
+    if (!rows.length) html = `<div class="card off"><h2>ยังไม่มีต้นที่ให้ผล</h2><p class="mu">ต้นทุเรียนต้องอายุประมาณ ${ctx.bearingAge || 5} ปีขึ้นไป</p></div>`;
+  } else if (S === 2) {
+    html = rows.map((r, i) => `<div class="card vc">
+      <h2>${esc(lname(r.lot))}</h2>
+      <span class="pill">ดอกบาน${r.lot.trees_bloom ? ' ' + r.lot.trees_bloom + ' ต้น' : ''} เมื่อ ${d(r.lot.bloom_date)} · ${range(r.lot)}</span>
+      <div class="fr"><label for="t${i}">ติดลูกกี่ต้น</label>${stepper('t' + i, r.trees, i, 'trees')}</div>
+      <div class="fr"><label for="f${i}">ประมาณกี่ลูก</label>${stepper('f' + i, r.fruit, i, 'fruit', 5)}</div>
+      <p class="mu" style="margin:8px 0 0">ลูกค้าจะเห็นว่า "เปิดจอง ~${r.fruit} ลูก"</p>
+    </div>`).join('') || `<div class="card off"><h2>ยังไม่มีรุ่นที่ดอกบาน</h2><p class="mu">กดเมนู "ดอกบาน" ก่อนครับ</p></div>`;
+    $('foot').textContent = '';
+  } else {
+    html = rows.map((r, i) => {
+      const drop = r.prev - r.ready;
+      return `<div class="card vc">
+      <h2>${esc(lname(r.lot))}</h2>
+      <span class="pill wa">${range(r.lot).replace('คาดตัด', 'ช่วงตัด')}${r.lot.fruit_est ? ' · ลูกเล็กประมาณ ' + r.lot.fruit_est + ' ลูก' : ''}</span>
+      <div class="fr"><label for="r${i}">พร้อมตัดกี่ลูก</label>${stepper('r' + i, r.ready, i, 'ready')}</div>
+      ${drop > 0 ? `<div class="why"><p>ครั้งก่อน ${r.prev} ลูก ตอนนี้ ${r.ready} ลูก<br><b>ลดลง ${drop} ลูก เพราะอะไรครับ</b></p>
+        <div class="b3">${[['sold', 'ขาย/จองไป'], ['lost', 'เสียหาย/ร่วง'], ['both', 'ทั้งสองอย่าง']].map(([k, l]) => `<button type="button" class="${r.reason === k ? 'sel' : ''}" onclick="rows[${i}].reason='${k}';render()">${l}</button>`).join('')}</div>
+        ${r.reason === 'both' ? `<div class="fr"><label for="l${i}">เสียหายกี่ลูก</label>${stepper('l' + i, r.lost, i, 'lost')}</div><p class="mu" style="margin:6px 0 0">ที่เหลือ ${Math.max(0, drop - r.lost)} ลูก นับเป็นขาย/จอง</p>` : ''}
+        ${r.ready === 0 ? '<p class="mu" style="margin:8px 0 0">ใส่ 0 = รุ่นนี้หมดแล้ว ระบบจะปิดรุ่นให้</p>' : ''}
+      </div>` : ''}
+    </div>`;
+    }).join('') || `<div class="card off"><h2>ยังไม่มีรุ่นที่เป็นลูกเล็ก</h2><p class="mu">กดเมนู "ลูกเล็ก" ก่อนครับ</p></div>`;
+    $('foot').textContent = rows.length ? 'ลูกค้าจะเห็น "พร้อมตัด คงเหลือ ~N ลูก" ตามตัวเลขนี้' : '';
+  }
+  $('list').innerHTML = html;
+}
+
+function setV(i, k, v) { rows[i][k] = num(v); if (k === 'ready' || k === 'lost') { const keep = document.activeElement && document.activeElement.id; render(); const el = keep && $(keep); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } } err(); }
+function bump(i, k, n, big) { rows[i][k] = Math.max(0, (rows[i][k] || 0) + n * (big || 1)); render(); err(); }
+
+function validate() {
+  if (S === 1) {
+    for (const r of rows) {
+      if (r.trees > r.bearing) return `${r.variety}: ดอกบานเกินจำนวนต้นที่ให้ผลได้ (${r.bearing} ต้น)`;
+      if (r.newWave && !r.trees) return `${r.variety}: ดอกชุดใหม่ ต้องใส่จำนวนต้นที่ดอกบาน`;
+    }
+    return '';
+  }
+  if (S === 2) {
+    for (const r of rows) {
+      if ((r.trees > 0) !== (r.fruit > 0)) return `${lname(r.lot)}: ใส่ทั้งจำนวนต้นที่ติดลูก และจำนวนลูกโดยประมาณ`;
+      if (r.lot.trees_bloom && r.trees > r.lot.trees_bloom) return `${lname(r.lot)}: ติดลูกเกินจำนวนต้นที่ดอกบาน (${r.lot.trees_bloom} ต้น)`;
+    }
+    return '';
+  }
+  for (const r of rows) {
+    const drop = r.prev - r.ready;
+    if (drop > 0 && !r.reason) return `${lname(r.lot)}: เลือกว่าลดลงเพราะขาย/จอง หรือเสียหาย`;
+    if (drop > 0 && r.reason === 'both' && (!r.lost || r.lost >= drop)) return `${lname(r.lot)}: ใส่จำนวนที่เสียหาย (น้อยกว่า ${drop} ลูก)`;
+  }
+  return '';
+}
+
+function items() {
+  if (S === 1) return rows.filter((r) => r.newWave || r.trees !== r.orig).map((r) => ({ variety: r.variety, trees: r.trees, newWave: r.newWave }));
+  if (S === 2) return rows.filter((r) => r.trees !== r.orig[0] || r.fruit !== r.orig[1]).map((r) => ({ lot_id: r.lot.lot_id, trees: r.trees, fruit: r.fruit }));
+  return rows.filter((r) => r.ready !== r.prev || r.lot.stage === 2 && r.ready > 0).map((r) => ({ lot_id: r.lot.lot_id, ready: r.ready, reason: r.reason, lost: r.lost }));
+}
+
+async function save() {
+  const v = validate();
+  if (v) return err(v);
+  const it = items();
+  if (!it.length) return err('ยังไม่มีตัวเลขไหนเปลี่ยนครับ');
+  $('save').disabled = true; $('save').textContent = 'กำลังบันทึก…';
+  try {
+    const r = await post('/api/stage', { stage: S, items: it });
+    $('list').innerHTML = `<div class="ok">บันทึกแล้ว ${r.changed} รายการ<br><span class="mu">กำลังปิดหน้านี้…</span></div>`;
+    $('foot').textContent = ''; err();
+    setTimeout(() => { try { liff.closeWindow(); } catch (e) { load(); } }, 1200);
+  } catch (e) { err(e.message); }
+  $('save').disabled = false; $('save').textContent = 'บันทึก';
+}
+init();
+</script>
+</body>
+</html>

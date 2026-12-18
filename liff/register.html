@@ -21,7 +21,7 @@
 <script>
 const C = window.APP_CONFIG;
 const S = { step: 0, done: null, varieties: [], idToken: null,
-  f: { farm_name: '', owner_name: '', tambon: '', phone: '', lat: '', lng: '', vars: {}, show_gps: 'tambon', show_phone: true,
+  f: { farm_name: '', owner_name: '', tambon: '', phone: '', lat: '', lng: '', rows: [], show_gps: 'tambon', show_phone: true,
        pickup: 'รับเองที่สวน', accepts_booking: true, line_oa_id: '', facebook_url: '', story: '', pdpa: false } };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -45,7 +45,25 @@ function opt(key, items) {
   return `<div class="opt">${items.map(([v, l], i) => `<button type="button" class="${S.f[key] === v ? 'sel' : ''}" onclick="setOpt('${key}',${i})">${l}</button>`).join('')}</div>`;
 }
 function setOpt(key, i) { S.f[key] = OPTS[key][i][0]; render(); }
-const vIdx = (name) => S.varieties.findIndex((v) => v.variety === name);
+const BE = new Date().getFullYear() + 543;
+const BEARING_AGE = 5;
+const YEARS = Array.from({ length: 81 }, (_, i) => BE - i);
+function ageNote(y) {
+  if (y === '' || y === undefined) return '';
+  if (!y) return '<p class="mu" style="margin:8px 0 0">ไม่ทราบปีที่ปลูก ถือว่าให้ผลแล้ว</p>';
+  const age = BE - y;
+  const [txt, c, bg] = age < BEARING_AGE ? [`อายุประมาณ ${age} ปี · ยังไม่ให้ผล`, '#7a5200', '#fbf0d9']
+    : age >= 30 ? [`อายุประมาณ ${age} ปี · ต้นเก่าแก่`, '#5b3a8a', '#efedff'] : [`อายุประมาณ ${age} ปี · ให้ผลแล้ว`, '#0a6b35', '#e5f4e4'];
+  return `<p style="margin:8px 0 0;font-size:15px;color:${c};background:${bg};border-radius:8px;padding:3px 10px;display:inline-block">${txt}</p>`;
+}
+function summary() {
+  const ok = S.f.rows.filter((r) => r.variety && r.trees > 0);
+  const n = ok.reduce((a, r) => a + r.trees, 0);
+  const bear = ok.filter((r) => !r.year || BE - r.year >= BEARING_AGE).reduce((a, r) => a + r.trees, 0);
+  return `${new Set(ok.map((r) => r.variety)).size} พันธุ์ · ${n} ต้น · ให้ผลได้แล้ว ${bear} ต้น`;
+}
+function addRow() { S.f.rows.push({ variety: '', year: '', trees: 0 }); render(); }
+function delRow(i) { S.f.rows.splice(i, 1); render(); }
 
 const PAGES = [
   () => `<h2>1. ข้อมูลสวน</h2>
@@ -55,13 +73,22 @@ const PAGES = [
     <label class="f" for="ph">เบอร์โทร</label><input id="ph" value="${esc(S.f.phone)}" inputmode="tel" placeholder="081-234-5678" oninput="S.f.phone=this.value;showErr()">
     <label class="f">พิกัดสวน (ยืนอยู่ในสวนแล้วกด)</label>
     <button type="button" style="width:100%" onclick="pin()">${S.f.lat ? `ปักหมุดแล้ว ${Number(S.f.lat).toFixed(5)}, ${Number(S.f.lng).toFixed(5)}` : 'ใช้ตำแหน่งปัจจุบัน'}</button>`,
-  () => `<h2>2. พันธุ์และจำนวนต้น</h2>
-    <div class="chips">${S.varieties.map((v) => `<button type="button" class="${S.f.vars[v.variety] !== undefined ? 'sel' : ''}" onclick="tog(${vIdx(v.variety)})">${esc(v.variety)}</button>`).join('')}</div>
-    <p class="mu">ไม่มีพันธุ์ที่ปลูกในรายการ: แจ้งเจ้าหน้าที่ให้เพิ่มในรายการกลาง</p>
-    ${Object.keys(S.f.vars).map((v) => `<div class="row"><span>${esc(v)}</span><div class="st">
-      <button type="button" aria-label="ลด ${esc(v)}" onclick="tree(${vIdx(v)},-1)">−</button>
-      <input aria-label="จำนวนต้น ${esc(v)}" inputmode="numeric" value="${S.f.vars[v] || ''}" placeholder="0" oninput="setTree(${vIdx(v)},this.value)">
-      <button type="button" aria-label="เพิ่ม ${esc(v)}" onclick="tree(${vIdx(v)},1)">+</button><span class="mu">ต้น</span></div></div>`).join('')}`,
+  () => `<h2>2. พันธุ์ ปีที่ปลูก และจำนวนต้น</h2>
+    <p class="mu">ใส่แยกแถวตามปีที่ปลูก พันธุ์เดียวกันแต่ปลูกคนละปี ให้กด "เพิ่มแถว"</p>
+    ${S.f.rows.map((r, i) => `<div class="card" style="background:var(--soft)">
+      <div style="display:flex;gap:8px;align-items:flex-end">
+        <div style="flex:1"><label class="f" for="v${i}">พันธุ์</label><select id="v${i}" onchange="S.f.rows[${i}].variety=this.value;showErr()"><option value="">เลือกพันธุ์</option>${S.varieties.map((v) => `<option ${r.variety === v.variety ? 'selected' : ''}>${esc(v.variety)}</option>`).join('')}</select></div>
+        <button type="button" aria-label="ลบแถวนี้" style="width:44px;height:44px;padding:0;font-size:22px" onclick="delRow(${i})">×</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:flex-end">
+        <div style="flex:1"><label class="f" for="y${i}">ปีที่ปลูก (พ.ศ.)</label><select id="y${i}" onchange="S.f.rows[${i}].year=this.value===''?'':+this.value;render()"><option value="">เลือกปี</option><option value="0" ${r.year === 0 ? 'selected' : ''}>จำไม่ได้</option>${YEARS.map((y) => `<option value="${y}" ${r.year === y ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
+        <div><label class="f">จำนวนต้น</label><div class="st"><button type="button" aria-label="ลดจำนวนต้น" onclick="tree(${i},-1)">−</button><input aria-label="จำนวนต้น" inputmode="numeric" value="${r.trees || ''}" placeholder="0" oninput="setTree(${i},this.value)"><button type="button" aria-label="เพิ่มจำนวนต้น" onclick="tree(${i},1)">+</button></div></div>
+      </div>
+      ${ageNote(r.year)}
+    </div>`).join('')}
+    <button type="button" style="width:100%;border:2px dashed var(--acc);color:var(--acctx);font-weight:600" onclick="addRow()">+ เพิ่มแถว (พันธุ์อื่น หรือปีที่ปลูกอื่น)</button>
+    ${S.f.rows.length ? `<p class="mu" style="margin-top:10px">รวม ${summary()}</p>` : ''}
+    <p class="mu">ไม่มีพันธุ์ที่ปลูกในรายการ: แจ้งเจ้าหน้าที่ให้เพิ่มในรายการกลาง</p>`,
   () => `<h2>3. ช่องทางติดต่อและความยินยอม</h2>
     <label class="f">พิกัดบนแผนที่สาธารณะ</label>${opt('show_gps', [['exact', 'ปักหมุดจริง'], ['tambon', 'แสดงแค่ตำบล']])}
     <label class="f">แสดงเบอร์โทรบนการ์ดสวน</label>${opt('show_phone', [[true, 'แสดง'], [false, 'ไม่แสดง']])}
@@ -79,7 +106,7 @@ const PAGES = [
     <p>รหัสเชิญให้ลูกหลานช่วยดูแลสวน: <b style="font-size:24px;letter-spacing:3px">${esc(S.done.invite_code)}</b><br><span class="mu">ให้ลูกหลานเพิ่มเพื่อน LINE OA เกษตรกร แล้วพิมพ์รหัสนี้ (ใช้ได้ 24 ชั่วโมง)</span></p>`
     : `<h2>5. ตรวจทานก่อนส่ง</h2>
     <p><b>${esc(S.f.farm_name)}</b> · ${esc(S.f.owner_name)} · ${esc(S.f.tambon)}<br>โทร ${esc(S.f.phone)}</p>
-    <p>${Object.entries(S.f.vars).map(([v, n]) => `${esc(v)} ${n} ต้น`).join(', ')}<br><span class="mu">รวม ${Object.values(S.f.vars).reduce((a, n) => a + n, 0)} ต้น</span></p>
+    <p>${S.f.rows.map((r) => `${esc(r.variety)} ${r.trees} ต้น (${r.year ? 'ปลูก ' + r.year : 'ไม่ทราบปี'})`).join('<br>')}<br><span class="mu">รวม ${summary()}</span></p>
     <p class="mu">พิกัด: ${S.f.lat ? 'ปักหมุดแล้ว' : 'ยังไม่ได้ปักหมุด'} · แสดง${S.f.show_gps === 'exact' ? 'หมุดจริง' : 'แค่ตำบล'} · เบอร์โทร${S.f.show_phone ? 'แสดง' : 'ไม่แสดง'}</p>`
 ];
 
@@ -89,9 +116,8 @@ function render() {
   $('back').style.visibility = S.step && !S.done ? 'visible' : 'hidden';
   $('next').textContent = S.done ? 'ปิดหน้านี้' : S.step === 4 ? 'ส่งข้อมูล' : 'ถัดไป';
 }
-function tog(i) { const v = S.varieties[i].variety; if (S.f.vars[v] === undefined) S.f.vars[v] = 0; else delete S.f.vars[v]; render(); }
-function tree(i, d) { const v = S.varieties[i].variety; S.f.vars[v] = Math.max(0, (S.f.vars[v] || 0) + d); render(); }
-function setTree(i, val) { S.f.vars[S.varieties[i].variety] = parseInt(String(val).replace(/\D/g, ''), 10) || 0; showErr(); }
+function tree(i, d) { S.f.rows[i].trees = Math.max(0, (S.f.rows[i].trees || 0) + d); render(); }
+function setTree(i, val) { S.f.rows[i].trees = parseInt(String(val).replace(/\D/g, ''), 10) || 0; showErr(); }
 function pin() {
   if (!navigator.geolocation) return showErr('อุปกรณ์นี้หาตำแหน่งไม่ได้');
   navigator.geolocation.getCurrentPosition((p) => { S.f.lat = p.coords.latitude; S.f.lng = p.coords.longitude; showErr(); render(); },
@@ -107,18 +133,17 @@ async function go(d) {
     if (f.phone.replace(/\D/g, '').length < 9) return showErr('กรอกเบอร์โทรให้ครบ 9–10 หลัก');
   }
   if (S.step === 1) {
-    const vs = Object.keys(f.vars);
-    if (!vs.length) return showErr('เลือกอย่างน้อย 1 พันธุ์');
-    const miss = vs.filter((v) => !(f.vars[v] > 0));
-    if (miss.length) return showErr('ระบุจำนวนต้นของ ' + miss.join(', '));
+    if (!f.rows.length) return showErr('กด "เพิ่มแถว" แล้วใส่พันธุ์ที่ปลูกอย่างน้อย 1 แถว');
+    const bad = f.rows.findIndex((r) => !r.variety || r.year === '' || !(r.trees > 0));
+    if (bad >= 0) return showErr(`แถวที่ ${bad + 1}: เลือกพันธุ์ ปีที่ปลูก และใส่จำนวนต้นให้ครบ`);
   }
   if (S.step === 2 && !f.pdpa) return showErr('ต้องได้รับความยินยอมก่อนส่งข้อมูล');
   if (S.step === 4) {
     if (!S.idToken) return showErr('เปิดหน้านี้จากใน LINE เพื่อส่งข้อมูล');
     $('next').disabled = true; $('next').textContent = 'กำลังส่ง…';
     try {
-      const form = { ...f, varieties: Object.entries(f.vars).map(([variety, trees]) => ({ variety, trees })) };
-      delete form.vars;
+      const form = { ...f, varieties: f.rows.map((r) => ({ variety: r.variety, trees: r.trees, year: r.year || '' })) };
+      delete form.rows;
       const r = await fetch(C.WORKER_URL + '/api/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken: S.idToken, form }) });
       const j = await r.json();
       if (!r.ok || j.error) throw new Error(j.error || 'ส่งข้อมูลไม่สำเร็จ');
