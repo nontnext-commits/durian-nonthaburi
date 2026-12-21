@@ -124,7 +124,7 @@ function render() {
   if (S === 1) {
     html = rows.map((r, i) => `<div class="card vc">
       <div class="top"><h2>${esc(r.variety)}</h2><span class="mu">ให้ผลได้ ${r.bearing} ต้น</span></div>
-      <span class="pill ${r.lot ? '' : 'wa'}">${r.lot ? `รุ่นที่ ${r.lot.wave} · บานเมื่อ ${d(r.lot.bloom_date)} · ${range(r.lot)}` : 'ยังไม่มีดอกบาน'}</span>
+      <span class="pill ${r.lot ? '' : 'wa'}">${r.lot ? `รุ่นที่ ${r.lot.wave} · บานเมื่อ ${d(r.lot.bloom_date)} · ${range(r.lot)}` : r.others ? 'ยังไม่มีดอกชุดใหม่' : 'ยังไม่มีดอกบาน'}</span>
       ${bloomSummary(r)}
       <div class="fr"><label for="a${i}">${r.newWave ? 'รุ่นใหม่ บานกี่ต้น' : 'ดอกบานกี่ต้น'}</label>${stepper('a' + i, r.trees, i, 'trees')}</div>
       ${r.lot ? `<label class="wv"><input type="checkbox" ${r.newWave ? 'checked' : ''} onchange="rows[${i}].newWave=this.checked;if(this.checked){rows[${i}].trees=0};render()">เป็นดอกชุดใหม่ (ดอกบานรุ่นใหม่)</label>` : ''}
