@@ -4,6 +4,7 @@ window.APP_CONFIG = {
   LIFF_REGISTER_ID: '2012569004-ShumcNCG',
   LIFF_TABLE_ID: '2012569004-S5kMJBEx', // ใช้กับหน้า stage.html (ดอกบาน/ลูกเล็ก/พร้อมตัด)
   // ใช้เมื่อโหลดรายชื่อจากระบบไม่ได้ (รายชื่อจริงแก้ในแท็บ areas ของ Google Sheets)
+  PRIVACY_URL: 'https://nontnext-commits.github.io/durian-nonthaburi/web/privacy.html',
   AREAS: [
     { amphoe: 'เมืองนนทบุรี', tambons: ['สวนใหญ่', 'ตลาดขวัญ', 'บางเขน', 'บางกระสอ', 'ท่าทราย', 'บางไผ่', 'บางศรีเมือง', 'บางกร่าง', 'ไทรม้า', 'บางรักน้อย'] },
     { amphoe: 'บางกรวย', tambons: ['วัดชลอ', 'บางกรวย', 'บางสีทอง', 'บางขนุน', 'บางขุนกอง', 'บางคูเวียง', 'มหาสวัสดิ์', 'ปลายบาง', 'ศาลากลาง'] },

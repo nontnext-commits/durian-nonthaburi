@@ -103,7 +103,8 @@ const PAGES = [
     <label class="f" for="lo">LINE ของสวน (ไม่บังคับ)</label><input id="lo" value="${esc(S.f.line_oa_id)}" placeholder="@suanlungtong" oninput="S.f.line_oa_id=this.value">
     <label class="f" for="fb">เพจ Facebook (ไม่บังคับ)</label><input id="fb" value="${esc(S.f.facebook_url)}" placeholder="https://facebook.com/..." oninput="S.f.facebook_url=this.value">
     <label class="ck" style="margin-top:14px"><input type="checkbox" ${S.f.pdpa ? 'checked' : ''} onchange="S.f.pdpa=this.checked;showErr()">
-    <span>ยินยอมให้โครงการเก็บและแสดงข้อมูลสวนตามที่เลือกไว้ และส่งต่อข้อมูลให้หน่วยงานหรือกลุ่มที่รับดูแลระบบต่อเมื่อจบโครงการ</span></label>`,
+    <span>ยินยอมให้โครงการเก็บและแสดงข้อมูลสวนตามที่เลือกไว้ และส่งต่อข้อมูลให้หน่วยงานหรือกลุ่มที่รับดูแลระบบต่อเมื่อจบโครงการ</span></label>
+    ${C.PRIVACY_URL ? `<p class="mu" style="margin-top:6px"><a href="${C.PRIVACY_URL}" target="_blank" rel="noopener">อ่านนโยบายข้อมูลส่วนบุคคลฉบับเต็ม</a></p>` : ''}`,
   () => `<h2>4. เรื่องเล่าประจำสวน <span class="mu">(ไม่บังคับ)</span></h2>
     <textarea placeholder="สวนรุ่นที่ 3 ปลูกก้านยาวต้นแม่อายุกว่า 60 ปี ฟื้นสวนหลังน้ำท่วมปี 2554" oninput="S.f.story=this.value">${esc(S.f.story)}</textarea>
     <p class="mu">รูปเจ้าของสวนและรูปบรรยากาศสวน ส่งในแชตหลังลงทะเบียนได้เลย</p>`,
