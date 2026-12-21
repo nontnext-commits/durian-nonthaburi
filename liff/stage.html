@@ -94,7 +94,9 @@ function build() {
   if (S === 1) {
     rows = ctx.varieties.filter((v) => v.bearing > 0).map((v) => {
       const bl = lots.filter((l) => l.variety === v.variety && l.stage === 1).sort((a, b) => new Date(b.bloom_date) - new Date(a.bloom_date))[0];
-      return { variety: v.variety, bearing: v.bearing, lot: bl, trees: bl ? bl.trees_bloom || 0 : 0, orig: bl ? bl.trees_bloom || 0 : 0, newWave: false };
+      const waves = lots.filter((l) => l.variety === v.variety && l.stage >= 1 && l.stage <= 3 && l.trees_bloom > 0);
+      const others = waves.filter((l) => l !== bl).reduce((a, l) => a + l.trees_bloom, 0);
+      return { variety: v.variety, bearing: v.bearing, lot: bl, waves, others, trees: bl ? bl.trees_bloom || 0 : 0, orig: bl ? bl.trees_bloom || 0 : 0, newWave: false };
     });
   } else if (S === 2) {
     rows = lots.filter((l) => l.stage === 1 || l.stage === 2).map((l) => ({ lot: l, trees: l.trees_fruit || 0, fruit: l.stage === 2 ? l.remaining || 0 : 0, orig: [l.trees_fruit || 0, l.stage === 2 ? l.remaining || 0 : 0] }));
@@ -103,6 +105,16 @@ function build() {
   }
 }
 
+/** ต้นที่บานแล้วในรุ่นที่ยังไม่ปิด และต้นที่ยังไม่บาน (กันรายงานต้นเดิมซ้ำ) */
+function limit1(r) { return Math.max(0, r.bearing - r.others - (r.newWave && r.lot ? r.orig : 0)); }
+function bloomSummary(r) {
+  const used = r.others + (r.lot ? (r.newWave ? r.orig : r.trees) : 0) + (r.newWave ? r.trees : 0);
+  const left = Math.max(0, r.bearing - used);
+  const parts = r.waves.map((l) => `รุ่น ${l.wave}: ${l === r.lot && !r.newWave ? r.trees : l.trees_bloom} ต้น`);
+  if (r.newWave && r.trees) parts.push(`รุ่นใหม่: ${r.trees} ต้น`);
+  return `<div style="display:flex;justify-content:space-between;gap:8px;background:var(--soft);border-radius:10px;padding:8px 12px;margin-top:6px;font-size:15px">
+    <span>บานแล้ว ${parts.length ? parts.join(' · ') : '0 ต้น'}</span><b style="white-space:nowrap;color:${left ? '#0a6b35' : '#7a5200'}">ยังไม่บาน ${left} ต้น</b></div>`;
+}
 const multi = (l) => ctx.lots.filter((x) => x.variety === l.variety && x.stage > 0 && x.stage < 4).length > 1 || l.wave > 1;
 const lname = (l) => multi(l) ? `${l.variety} · รุ่นที่ ${l.wave}` : l.variety;
 const stepper = (id, val, i, k, big) => `<div class="big"><button type="button" aria-label="ลด" onclick="bump(${i},'${k}',-1,${big || 1})">−</button><input id="${id}" inputmode="numeric" value="${val}" oninput="setV(${i},'${k}',this.value)"><button type="button" aria-label="เพิ่ม" onclick="bump(${i},'${k}',1,${big || 1})">+</button></div>`;
@@ -113,7 +125,8 @@ function render() {
     html = rows.map((r, i) => `<div class="card vc">
       <div class="top"><h2>${esc(r.variety)}</h2><span class="mu">ให้ผลได้ ${r.bearing} ต้น</span></div>
       <span class="pill ${r.lot ? '' : 'wa'}">${r.lot ? `รุ่นที่ ${r.lot.wave} · บานเมื่อ ${d(r.lot.bloom_date)} · ${range(r.lot)}` : 'ยังไม่มีดอกบาน'}</span>
-      <div class="fr"><label for="a${i}">ดอกบานกี่ต้น</label>${stepper('a' + i, r.trees, i, 'trees')}</div>
+      ${bloomSummary(r)}
+      <div class="fr"><label for="a${i}">${r.newWave ? 'รุ่นใหม่ บานกี่ต้น' : 'ดอกบานกี่ต้น'}</label>${stepper('a' + i, r.trees, i, 'trees')}</div>
       ${r.lot ? `<label class="wv"><input type="checkbox" ${r.newWave ? 'checked' : ''} onchange="rows[${i}].newWave=this.checked;if(this.checked){rows[${i}].trees=0};render()">เป็นดอกชุดใหม่ (ดอกบานรุ่นใหม่)</label>` : ''}
     </div>`).join('');
     const young = ctx.varieties.filter((v) => !v.bearing);
@@ -122,7 +135,8 @@ function render() {
   } else if (S === 2) {
     html = rows.map((r, i) => `<div class="card vc">
       <h2>${esc(lname(r.lot))}</h2>
-      <span class="pill">ดอกบาน${r.lot.trees_bloom ? ' ' + r.lot.trees_bloom + ' ต้น' : ''} เมื่อ ${d(r.lot.bloom_date)} · ${range(r.lot)}</span>
+      <span class="pill">บานเมื่อ ${d(r.lot.bloom_date)} · ${range(r.lot)}</span>
+      <div style="background:var(--soft);border-radius:10px;padding:8px 12px;margin-top:6px;font-size:15px">${r.lot.trees_bloom ? `รุ่นนี้ดอกบาน <b>${r.lot.trees_bloom} ต้น</b> · ติดลูกได้ไม่เกิน ${r.lot.trees_bloom} ต้น` : 'ยังไม่ได้ระบุว่าดอกบานกี่ต้น (ระบุได้ที่เมนูดอกบาน)'}</div>
       <div class="fr"><label for="t${i}">ติดลูกกี่ต้น</label>${stepper('t' + i, r.trees, i, 'trees')}</div>
       <div class="fr"><label for="f${i}">ประมาณกี่ลูก</label>${stepper('f' + i, r.fruit, i, 'fruit')}</div>
       <p class="mu" style="margin:8px 0 0">ลูกค้าจะเห็นว่า "เปิดจอง ~${r.fruit} ลูก"</p>
@@ -147,13 +161,15 @@ function render() {
   $('list').innerHTML = html;
 }
 
-function setV(i, k, v) { rows[i][k] = num(v); if (k === 'ready' || k === 'lost') { const keep = document.activeElement && document.activeElement.id; render(); const el = keep && $(keep); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } } err(); }
+function setV(i, k, v) { rows[i][k] = num(v); if (k === 'ready' || k === 'lost' || S === 1) { const keep = document.activeElement && document.activeElement.id; render(); const el = keep && $(keep); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } } err(); }
 function bump(i, k, n, big) { rows[i][k] = Math.max(0, (rows[i][k] || 0) + n * (big || 1)); render(); err(); }
 
 function validate() {
   if (S === 1) {
     for (const r of rows) {
-      if (r.trees > r.bearing) return `${r.variety}: ดอกบานเกินจำนวนต้นที่ให้ผลได้ (${r.bearing} ต้น)`;
+      if (r.trees > limit1(r)) return r.others || (r.newWave && r.lot)
+        ? `${r.variety}: เหลือต้นที่ยังไม่บาน ${limit1(r)} ต้น (ต้นที่บานแล้วอยู่ในรุ่นก่อน ไม่ต้องนับซ้ำ)`
+        : `${r.variety}: ดอกบานเกินจำนวนต้นที่ให้ผลได้ (${r.bearing} ต้น)`;
       if (r.newWave && !r.trees) return `${r.variety}: ดอกชุดใหม่ ต้องใส่จำนวนต้นที่ดอกบาน`;
     }
     return '';
