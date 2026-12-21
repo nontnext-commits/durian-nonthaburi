@@ -124,7 +124,7 @@ function render() {
       <h2>${esc(lname(r.lot))}</h2>
       <span class="pill">ดอกบาน${r.lot.trees_bloom ? ' ' + r.lot.trees_bloom + ' ต้น' : ''} เมื่อ ${d(r.lot.bloom_date)} · ${range(r.lot)}</span>
       <div class="fr"><label for="t${i}">ติดลูกกี่ต้น</label>${stepper('t' + i, r.trees, i, 'trees')}</div>
-      <div class="fr"><label for="f${i}">ประมาณกี่ลูก</label>${stepper('f' + i, r.fruit, i, 'fruit', 5)}</div>
+      <div class="fr"><label for="f${i}">ประมาณกี่ลูก</label>${stepper('f' + i, r.fruit, i, 'fruit')}</div>
       <p class="mu" style="margin:8px 0 0">ลูกค้าจะเห็นว่า "เปิดจอง ~${r.fruit} ลูก"</p>
     </div>`).join('') || `<div class="card off"><h2>ยังไม่มีรุ่นที่ดอกบาน</h2><p class="mu">กดเมนู "ดอกบาน" ก่อนครับ</p></div>`;
     $('foot').textContent = '';
