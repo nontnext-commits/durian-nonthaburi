@@ -78,12 +78,15 @@ document.addEventListener('mousemove', (e) => {
 });
 
 /* ---------- โหลดข้อมูล ---------- */
+const AMPHOES = ['เมืองนนทบุรี', 'บางกรวย', 'บางใหญ่', 'บางบัวทอง', 'ไทรน้อย', 'ปากเกร็ด'];
+let AMPHOE = store.get('dash_amphoe') || '';
+function pick(a) { AMPHOE = a; store.set('dash_amphoe', a); load(); }
 async function load(fresh) {
-  if (DEMO) return render(demoData());
+  if (DEMO) return render(demoData(AMPHOE));
   const key = store.get('dash_key');
   if (!key) return login();
   try {
-    const r = await fetch(WORKER_URL + '/api/dashboard', { method: 'POST', body: JSON.stringify({ key, fresh: !!fresh }) });
+    const r = await fetch(WORKER_URL + '/api/dashboard', { method: 'POST', body: JSON.stringify({ key, fresh: !!fresh, amphoe: AMPHOE }) });
     if (r.status === 401) { store.del('dash_key'); return login('รหัสไม่ถูกต้อง'); }
     const d = await r.json().catch(() => ({ error: 'HTTP ' + r.status }));
     if (!r.ok || d.error) return fail(d.error === 'unknown_action'
@@ -160,7 +163,7 @@ function render(d) {
   const rows = d.farm_rows.map((f) => {
     const a = daysAgo(f.last_update);
     const stale = f.active > 0 && (a === null || a > 14);
-    return `<tr><td>${esc(f.farm_name)}<div class="sub" style="font-size:12px">${esc(f.farm_id)} · ${esc(f.tambon)}</div></td>
+    return `<tr><td>${esc(f.farm_name)}<div class="sub" style="font-size:12px">${esc(f.farm_id)} · ต.${esc(String(f.tambon || '').replace(/^ต\./, ''))}</div></td><td>${esc(f.amphoe || '-')}</td>
       <td>${esc(f.varieties.join(', '))}</td><td class="n">${fmt(f.remaining)}</td><td class="n">${fmt(f.sold12m)}</td>
       <td class="n">${fmt(f.leads30)}</td><td class="n">${fmt(f.sold30)}</td>
       <td>${a === null ? '-' : a === 0 ? 'วันนี้' : a + ' วันก่อน'} ${stale ? '<span class="badge w">⚠ ควรอัปเดต</span>' : f.active ? '<span class="badge o">✓ ปกติ</span>' : ''}</td></tr>`;
@@ -169,21 +172,40 @@ function render(d) {
   app.innerHTML = `
   <div class="top"><div><h1>แดชบอร์ดติดตามผล ทุเรียนนนท์</h1>
     <div class="sub">ข้อมูล ณ ${new Date(d.generated_at).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })} · ตัวเลขการติดต่อและความต้องการนับย้อนหลัง 30 วัน</div></div>
-    <div>${DEMO ? '' : '<button onclick="load(true)">รีเฟรช</button> <button onclick="store.del(\'dash_key\');login()">ออก</button>'}</div></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><label for="amp" class="sub">อำเภอ</label>
+      <select id="amp" onchange="pick(this.value)" style="font:inherit;height:38px;min-width:190px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--surface);color:var(--ink)">
+        <option value="">ทุกอำเภอ</option>${AMPHOES.map((a) => `<option ${a === AMPHOE ? 'selected' : ''}>${a}</option>`).join('')}</select>
+      ${DEMO ? '' : '<button onclick="load(true)">รีเฟรช</button> <button onclick="store.del(\'dash_key\');login()">ออก</button>'}</div></div>
 
   <div class="tiles">
-    ${tile('สวนที่ยืนยันแล้ว', fmt(d.farms.verified), 'สวน', `รอยืนยัน ${d.farms.pending} · ขอข้อมูลเพิ่ม ${d.farms.need_info} · ${fmt(d.farms.trees)} ต้น`)}
+    ${tile('สวนที่ยืนยันแล้ว', fmt(d.farms.verified), 'สวน', `รอยืนยัน ${d.farms.pending}${d.farms.pending_amphoes > 1 ? ' (' + d.farms.pending_amphoes + ' อำเภอ)' : ''} · ขอข้อมูลเพิ่ม ${d.farms.need_info} · ${fmt(d.farms.trees)} ต้น`)}
     ${tile('ผลผลิตพร้อมตัด', fmt(d.stock.ready), 'ลูก', `ผลเล็ก/เปิดจอง ${fmt(d.stock.young)} ลูก · ดอกบาน ${d.stock.blooming_lots} รุ่น`)}
     ${tile('ขาย/จองแล้ว', fmt(d.sold12m), 'ลูก', `12 เดือนล่าสุด · เสียหาย ${fmt(d.lost12m)} ลูก`)}
     ${tile('การติดต่อสวน', fmt(L.total), 'ครั้ง', `LINE ${fmt(L.line)} · เว็บ ${fmt(L.web)}`)}
     ${tile('อัตราขายสำเร็จ', rate === null ? '-' : rate, rate === null ? '' : '%', `ขายได้ ${L.sold} จาก ${L.resolved} ที่สวนตอบแล้ว · รอตอบ ${L.pending}`)}
-    ${tile('ลูกค้าใน LINE', fmt(d.customers.total), 'คน', `ใหม่ 30 วัน ${fmt(d.customers.new30)} คน`)}
+    ${tile('ลูกค้าใน LINE', fmt(d.customers.total), 'คน', `ใหม่ 30 วัน ${fmt(d.customers.new30)} คน${d.amphoe ? ' · ทั้งจังหวัด' : ''}`)}
   </div>
 
-  <div class="card"><h2>ผลผลิตเทียบความต้องการ รายพันธุ์</h2>
+  ${!d.amphoe && d.by_amphoe ? `<div class="card"><h2>เทียบรายอำเภอ</h2>
+    <p class="lead">${(() => { const top = d.by_amphoe.filter((a) => a.pending).sort((a, b) => b.pending_days - a.pending_days)[0]; return top ? `สวนรอยืนยันนานที่สุด: อ.${esc(top.amphoe)} ${top.pending} สวน รอ ${top.pending_days} วัน · กดชื่ออำเภอเพื่อดูเฉพาะอำเภอนั้น` : 'กดชื่ออำเภอเพื่อดูเฉพาะอำเภอนั้น'; })()}</p>
+    <div class="scroll"><table><thead><tr><th>อำเภอ</th><th class="n">สวนยืนยัน</th><th class="n">รอยืนยัน</th><th class="n">ต้นให้ผล</th><th class="n">พร้อมตัด (ลูก)</th><th class="n">ลูกเล็ก (ลูก)</th><th class="n">ติดต่อ 30 วัน</th><th class="n">ขายสำเร็จ</th></tr></thead>
+    <tbody>${d.by_amphoe.map((a) => `<tr><td><a href="#" onclick="pick('${esc(a.amphoe)}');return false" style="color:var(--s1);font-weight:600">${esc(a.amphoe)}</a></td><td class="n">${fmt(a.verified)}</td><td class="n">${a.pending ? `<span class="badge w">${a.pending}</span>` : '0'}</td><td class="n">${fmt(a.trees)}</td><td class="n">${fmt(a.ready)}</td><td class="n">${fmt(a.young)}</td><td class="n">${fmt(a.leads30)}</td><td class="n">${fmt(a.sold30)}</td></tr>`).join('')}</tbody></table></div>
+  </div>` : ''}
+
+  ${(() => { const F = d.feedback; if (!F) return '';
+    const W = { soldout: 'ของหมด', unreach: 'ติดต่อสวนไม่ได้', far: 'ไกลไป', other: 'อื่น ๆ' };
+    const pct = F.answered ? Math.round(F.bought / F.answered * 100) : null;
+    return `<div class="card"><h2>ลูกค้าตอบว่าได้ซื้อ/จองไหม</h2>
+    <p class="lead">${F.answered ? `ลูกค้าตอบ ${F.answered} ครั้ง · ซื้อ/จองแล้ว <b>${F.bought}</b> (${pct}%) · ยังคุยอยู่ ${F.talking} · ไม่ได้ซื้อ/จอง ${F.no}` : 'ยังไม่มีลูกค้าตอบ บอทจะถามลูกค้า 1–14 วันหลังกดติดต่อสวน'}</p>
+    ${F.no ? `<p class="sub">เหตุผลที่ไม่ได้ซื้อ/จอง: ${Object.entries(F.reasons).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(W[k] || k)} ${n}`).join(' · ')}</p>` : ''}
+    ${F.unreachable_farms && F.unreachable_farms.length ? `<p style="margin-top:10px"><span class="badge w">⚠ ตรวจเบอร์ติดต่อ</span> ${F.unreachable_farms.map((f) => `${esc(f.farm_name)} (อ.${esc(f.amphoe)}, ${f.count} ครั้ง)`).join(' · ')}</p>` : ''}
+    <p class="foot">นับย้อนหลัง 30 วัน เฉพาะการติดต่อผ่าน LINE (หน้าเว็บไม่รู้ว่าลูกค้าเป็นใคร จึงถามผลไม่ได้)</p></div>`; })()}
+
+  <div class="card"><h2>ผลผลิตเทียบความต้องการ รายพันธุ์${d.amphoe ? ' · อ.' + esc(d.amphoe) : ''}</h2>
     <p class="lead">${short.length ? `ลูกค้าถามหา <b>${esc(short.join(', '))}</b> แต่ยังไม่มีผลผลิตในระบบ` : 'ซ้าย: ผลผลิตคงเหลือที่บันทึกในระบบ · ขวา: จำนวนครั้งที่ลูกค้าถามหาใน 30 วัน (จากปุ่มเลือกพันธุ์และคำถาม AI)'}</p>
     ${legend([['พร้อมตัด', 'var(--s1)'], ['ผลเล็ก/เปิดจอง', 'var(--s1l)'], ['ลูกค้าถามหา', 'var(--s2)']])}
-    <div class="vrow"><div class="hd">พันธุ์</div><div class="hd">ผลผลิตคงเหลือ (ลูก)</div><div class="hd">ลูกค้าถามหา (ครั้ง)</div>${vRows || '<div class="sub">ยังไม่มีข้อมูล</div>'}</div>
+    <div class="vrow"><div class="hd">พันธุ์</div><div class="hd">ผลผลิตคงเหลือ (ลูก)${d.amphoe ? ' อ.' + esc(d.amphoe) : ''}</div><div class="hd">ลูกค้าถามหา (ครั้ง)${d.amphoe ? ' ทั้งจังหวัด' : ''}</div>${vRows || '<div class="sub">ยังไม่มีข้อมูล</div>'}</div>
+    ${d.amphoe ? '<p class="foot">ลูกค้าถามหาเป็นตัวเลขรวมทั้งจังหวัด เพราะลูกค้าเลือกพันธุ์โดยไม่ได้ระบุอำเภอ</p>' : ''}
   </div>
 
   <div class="grid2">
@@ -202,49 +224,67 @@ function render(d) {
         { label: 'การติดต่อสวนรายสัปดาห์', skip: 2, tipCat: (i) => `สัปดาห์เริ่ม ${dshort(wk[i].week_start)}` })}</div>
   </div>
 
-  <div class="card"><h2>รายสวน</h2>
+  <div class="card"><h2>รายสวน${d.amphoe ? ' · อ.' + esc(d.amphoe) : ''}</h2>
     <p class="lead">เรียงตามผลผลิตคงเหลือ · "ควรอัปเดต" คือสวนที่มีรุ่นกำลังพัฒนาแต่ไม่ได้อัปเดตเกิน 14 วัน ควรโทรสอบถาม</p>
-    <div class="scroll"><table><thead><tr><th>สวน</th><th>พันธุ์</th><th class="n">คงเหลือ (ลูก)</th><th class="n">ขาย/จอง 12 เดือน</th><th class="n">ติดต่อ 30 วัน</th><th class="n">ขายสำเร็จ</th><th>อัปเดตล่าสุด</th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="7" class="sub">ยังไม่มีสวนที่ยืนยันแล้ว</td></tr>'}</tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>สวน</th><th>อำเภอ</th><th>พันธุ์</th><th class="n">คงเหลือ (ลูก)</th><th class="n">ขาย/จอง 12 เดือน</th><th class="n">ติดต่อ 30 วัน</th><th class="n">ขายสำเร็จ</th><th>อัปเดตล่าสุด</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="8" class="sub">ยังไม่มีสวนที่ยืนยันแล้ว${d.amphoe ? 'ในอำเภอนี้' : ''}</td></tr>`}</tbody></table></div>
   </div>
   <p class="foot">ระบบไม่เก็บราคาซื้อขาย · "ขายสำเร็จ" นับจากที่เกษตรกรตอบในบอทหลังมีลูกค้าติดต่อ · การติดต่อจากเว็บนับครั้งเดียวต่อเครื่องต่อสวนต่อวัน</p>`;
 }
 
-/* ---------- ข้อมูลจำลอง ---------- */
-function demoData() {
+/* ---------- ข้อมูลจำลอง (ตัวเลขสมมติ แยกรายอำเภอ) ---------- */
+function demoData(amph) {
   const now = new Date(), iso = (d) => new Date(now - d * 864e5).toISOString();
   const months = [...Array(6)].map((_, i) => { const m = new Date(now.getFullYear(), now.getMonth() + i, 1); return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`; });
   const mon = new Date(now); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
+  // สถิติแต่ละอำเภอ
+  const A = {
+    'เมืองนนทบุรี': { verified: 9, pending: 1, pending_days: 1, need_info: 1, trees: 410, ready: 260, young: 900, blooming: 6, sold12m: 1600, lost12m: 90, leads: [31, 18, 6, 7], line: 21, customers: 0, share: 0.65 },
+    'บางกรวย': { verified: 3, pending: 2, pending_days: 6, need_info: 0, trees: 120, ready: 60, young: 240, blooming: 2, sold12m: 520, lost12m: 35, leads: [8, 4, 2, 2], line: 5, share: 0.22 },
+    'ปากเกร็ด': { verified: 2, pending: 1, pending_days: 2, need_info: 0, trees: 70, ready: 40, young: 90, blooming: 1, sold12m: 245, lost12m: 15, leads: [5, 2, 1, 2], line: 3, share: 0.13 },
+    'บางใหญ่': { verified: 0, pending: 0, pending_days: 0, need_info: 0, trees: 0, ready: 0, young: 0, blooming: 0, sold12m: 0, lost12m: 0, leads: [0, 0, 0, 0], line: 0, share: 0 },
+    'บางบัวทอง': { verified: 0, pending: 0, pending_days: 0, need_info: 0, trees: 0, ready: 0, young: 0, blooming: 0, sold12m: 0, lost12m: 0, leads: [0, 0, 0, 0], line: 0, share: 0 },
+    'ไทรน้อย': { verified: 0, pending: 0, pending_days: 0, need_info: 0, trees: 0, ready: 0, young: 0, blooming: 0, sold12m: 0, lost12m: 0, leads: [0, 0, 0, 0], line: 0, share: 0 }
+  };
+  const keys = amph ? [amph] : Object.keys(A);
+  const sum = (f) => keys.reduce((s, k) => s + f(A[k]), 0);
+  const share = sum((a) => a.share);
+  const sc = (n) => Math.round(n * share);
   const wk = [[1, 0, 0], [0, 1, 0], [2, 1, 0], [1, 0, 0], [3, 1, 0], [2, 2, 0], [4, 1, 0], [5, 2, 0], [6, 2, 1], [8, 3, 1], [7, 2, 3], [4, 1, 6]];
+  const vars = [['หมอนทอง', 11, 340, 260, 700, 88, 21], ['ก้านยาว', 7, 120, 90, 260, 61, 14], ['ชะนี', 4, 60, 40, 120, 12, 3], ['กระดุมทอง', 3, 34, 30, 60, 8, 2],
+    ['ทองย้อยฉัตร', 2, 14, 0, 40, 17, 4], ['กบแม่เฒ่า', 1, 6, 0, 0, 14, 1], ['กำปั่นเหลือง', 1, 4, 0, 0, 6, 1], ['ลวง', 1, 34, 0, 0, 4, 0]];
+  const farms = [
+    ['DUR-004', 'สวนเกษตรบางไผ่', 'บางไผ่', 'เมืองนนทบุรี', ['หมอนทอง', 'กระดุมทอง'], 2, 110, 420, 9, 6, 1],
+    ['DUR-001', 'สวนลุงสมบัติ', 'บางกร่าง', 'เมืองนนทบุรี', ['หมอนทอง', 'ก้านยาว'], 3, 80, 610, 12, 7, 2],
+    ['DUR-002', 'สวนป้าบุญมี', 'บางรักน้อย', 'เมืองนนทบุรี', ['ก้านยาว', 'ทองย้อยฉัตร', 'กบแม่เฒ่า'], 3, 70, 350, 8, 4, 0],
+    ['DUR-012', 'สวนคลองบางกอกน้อย', 'บางสีทอง', 'บางกรวย', ['หมอนทอง', 'ก้านยาว'], 2, 60, 300, 5, 3, 4],
+    ['DUR-014', 'สวนลุงหวล', 'บางขุนกอง', 'บางกรวย', ['หมอนทอง'], 1, 0, 220, 3, 1, 19],
+    ['DUR-015', 'สวนบ้านเกาะเกร็ด', 'เกาะเกร็ด', 'ปากเกร็ด', ['หมอนทอง', 'ก้านยาว'], 2, 40, 245, 5, 2, 2],
+    ['DUR-003', 'สวนบ้านไทรม้า', 'ไทรม้า', 'เมืองนนทบุรี', ['หมอนทอง', 'ชะนี'], 0, 0, 220, 2, 1, 40]]
+    .filter((f) => keys.includes(f[3]))
+    .map(([farm_id, farm_name, tambon, amphoe, varieties, active, remaining, sold12m, leads30, sold30, ago]) =>
+      ({ farm_id, farm_name, tambon, amphoe, varieties, active, remaining, sold12m, leads30, sold30, last_update: iso(ago) }));
+  const L = [0, 1, 2, 3].map((i) => sum((a) => a.leads[i]));
   return {
     generated_at: now.toISOString(),
-    farms: { verified: 14, pending: 3, need_info: 1, trees: 612 },
-    stock: { ready: 420, young: 1180, blooming_lots: 9 },
-    sold12m: 2365, lost12m: 140,
-    leads30: { total: 46, sold: 24, not_sold: 9, pending: 13, line: 31, web: 15, resolved: 33 },
+    amphoe: amph || '',
+    farms: { verified: sum((a) => a.verified), pending: sum((a) => a.pending), pending_amphoes: keys.filter((k) => A[k].pending).length, need_info: sum((a) => a.need_info), trees: sum((a) => a.trees) },
+    stock: { ready: sum((a) => a.ready), young: sum((a) => a.young), blooming_lots: sum((a) => a.blooming) },
+    sold12m: sum((a) => a.sold12m), lost12m: sum((a) => a.lost12m),
+    leads30: { total: L[0], sold: L[1], not_sold: L[2], pending: L[3], line: sum((a) => a.line), web: L[0] - sum((a) => a.line), resolved: L[1] + L[2] },
     demand30: 210,
     customers: { total: 386, active30: 0, new30: 92 },
-    by_variety: [
-      { variety: 'หมอนทอง', farms: 11, trees: 340, ready: 260, young: 700, demand30: 88, leads30: 21 },
-      { variety: 'ก้านยาว', farms: 7, trees: 120, ready: 90, young: 260, demand30: 61, leads30: 14 },
-      { variety: 'ชะนี', farms: 4, trees: 60, ready: 40, young: 120, demand30: 12, leads30: 3 },
-      { variety: 'กระดุมทอง', farms: 3, trees: 34, ready: 30, young: 60, demand30: 8, leads30: 2 },
-      { variety: 'ทองย้อยฉัตร', farms: 2, trees: 14, ready: 0, young: 40, demand30: 17, leads30: 4 },
-      { variety: 'กบแม่เฒ่า', farms: 1, trees: 6, ready: 0, young: 0, demand30: 14, leads30: 1 },
-      { variety: 'กำปั่นเหลือง', farms: 1, trees: 4, ready: 0, young: 0, demand30: 6, leads30: 1 },
-      { variety: 'ลวง', farms: 1, trees: 34, ready: 0, young: 0, demand30: 4, leads30: 0 }],
-    harvest_months: months.map((m, i) => ({ month: m, lots: [3, 6, 2, 9, 14, 7][i], farms: [3, 5, 2, 7, 11, 6][i], fruit: [420, 760, 180, 240, 0, 0][i] })),
-    leads_weekly: wk.map((w, i) => ({ week_start: new Date(mon - (11 - i) * 7 * 864e5).toISOString(), sold: w[0], not_sold: w[1], pending: w[2] })),
-    farm_rows: [
-      ['DUR-004', 'สวนเกษตรบางไผ่', 'บางไผ่', ['หมอนทอง', 'กระดุมทอง'], 2, 310, 420, 9, 6, 1],
-      ['DUR-001', 'สวนลุงสมบัติ', 'บางกร่าง', ['หมอนทอง', 'ก้านยาว'], 3, 280, 610, 12, 7, 2],
-      ['DUR-002', 'สวนป้าบุญมี', 'บางรักน้อย', ['ก้านยาว', 'ทองย้อยฉัตร', 'กบแม่เฒ่า'], 3, 180, 350, 8, 4, 0],
-      ['DUR-007', 'สวนสองพี่น้อง', 'บางกระสอ', ['หมอนทอง'], 1, 150, 200, 4, 2, 21],
-      ['DUR-003', 'สวนบ้านไทรม้า', 'ไทรม้า', ['หมอนทอง', 'ชะนี'], 2, 120, 260, 5, 3, 3],
-      ['DUR-009', 'สวนลุงเชิด', 'ท่าทราย', ['ก้านยาว', 'ลวง'], 1, 60, 90, 2, 1, 18],
-      ['DUR-011', 'สวนริมคลองอ้อม', 'บางไผ่', ['ชะนี', 'กำปั่นเหลือง'], 0, 0, 140, 1, 0, 40]]
-      .map(([farm_id, farm_name, tambon, varieties, active, remaining, sold12m, leads30, sold30, ago]) =>
-        ({ farm_id, farm_name, tambon, varieties, active, remaining, sold12m, leads30, sold30, last_update: iso(ago) }))
+    by_variety: vars.map(([variety, f, trees, ready, young, demand30, leads30]) => {
+      const n = farms.filter((x) => x.varieties.includes(variety)).length;
+      const k = amph ? (n ? 1 : 0) : 1;
+      return { variety, farms: amph ? n : f, trees: sc(trees) * k, ready: sc(ready) * k, young: sc(young) * k, demand30, leads30: sc(leads30) * k };
+    })
+      .filter((v) => v.trees || v.demand30),
+    harvest_months: months.map((m, i) => ({ month: m, lots: sc([3, 6, 2, 9, 14, 7][i]), farms: sc([3, 5, 2, 7, 11, 6][i]), fruit: sc([420, 760, 180, 240, 0, 0][i]) })),
+    leads_weekly: wk.map((w, i) => ({ week_start: new Date(mon - (11 - i) * 7 * 864e5).toISOString(), sold: sc(w[0]), not_sold: sc(w[1]), pending: sc(w[2]) })),
+    farm_rows: farms,
+    feedback: { answered: 23, bought: 14, talking: 4, no: 5, reasons: { soldout: 3, unreach: 1, far: 1 }, unreachable_farms: amph && amph !== 'บางใหญ่' ? [] : [{ farm_id: 'DUR-031', farm_name: 'สวนตัวอย่างบางใหญ่', amphoe: 'บางใหญ่', count: 2 }] },
+    by_amphoe: amph ? null : Object.keys(A).map((k) => ({ amphoe: k, verified: A[k].verified, pending: A[k].pending, pending_days: A[k].pending_days, trees: A[k].trees, ready: A[k].ready, young: A[k].young, leads30: A[k].leads[0], sold30: A[k].leads[1] }))
   };
 }
 if (DEMO) document.getElementById('demo').hidden = false;
