@@ -51,7 +51,8 @@ footer{color:var(--mute);font-size:13px;margin-top:28px;border-top:1px solid var
 const WORKER_URL = 'https://durian-nonthaburi.nontnext.workers.dev';
 const STAGES = ['ยังไม่ออกดอก', 'ดอกบาน', 'ผลเล็ก', 'พร้อมตัด', 'หมดรอบนี้'];
 const TM = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
-let D = null, filter = '', VARS = [];
+let D = null, filter = '', VARS = [], AMPH = '', AMPHS = [];
+const area = (f) => [f.tambon ? (String(f.tambon).startsWith('ต.') ? f.tambon : 'ต.' + f.tambon) : '', f.amphoe ? 'อ.' + f.amphoe : ''].filter(Boolean).join(' ');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = (u) => (/^https:\/\//.test(u || '') ? u : '');
 const dt = (iso) => { const d = new Date(iso); return isNaN(d) ? '-' : `${d.getDate()} ${TM[d.getMonth()]}`; };
@@ -77,7 +78,9 @@ const photoOf = (f) => { const ph = D.photos.filter((p) => p.farm_id === f.farm_
 function list() {
   VARS = D.varieties.map((v) => v.variety).filter((v) => D.farms.some((f) => varietiesOf(f).includes(v)));
   const vars = VARS;
-  let farms = D.farms.map((f) => {
+  AMPHS = [...new Set(D.farms.map((f) => f.amphoe).filter(Boolean))];
+  if (AMPH && !AMPHS.includes(AMPH)) AMPH = '';
+  let farms = D.farms.filter((f) => !AMPH || f.amphoe === AMPH).map((f) => {
     const vs = varietiesOf(f).filter((v) => !filter || v === filter);
     const best = vs.map((v) => ({ v, ...primary(lotsOf(f.farm_id, v)) })).filter((x) => x.p)
       .sort((a, b) => (has(b.p) - has(a.p)) || (b.p.stage - a.p.stage));
@@ -85,15 +88,24 @@ function list() {
   }).filter((x) => x.vs.length);
   farms.sort((a, b) => ((b.best[0] && has(b.best[0].p)) - (a.best[0] && has(a.best[0].p))) || ((b.best[0] || { p: { stage: 0 } }).p.stage - (a.best[0] || { p: { stage: 0 } }).p.stage));
   document.getElementById('app').innerHTML = `
+    ${AMPHS.length > 1 ? `<div class="chips"><button class="${AMPH ? '' : 'on'}" onclick="setA('')">ทุกอำเภอ</button>${AMPHS.map((x, i) => `<button class="${AMPH === x ? 'on' : ''}" onclick="setA(${i})">อ.${esc(x)}</button>`).join('')}</div>` : ''}
     <div class="chips"><button class="${filter ? '' : 'on'}" onclick="setF('')">ทุกพันธุ์</button>${vars.map((v, i) => `<button class="${filter === v ? 'on' : ''}" onclick="setF(${i})">${esc(v)}</button>`).join('')}</div>
+    ${(() => { const I = filter && (D.info || []).find((x) => x.variety === filter); if (!I) return '';
+      const r = (k, v) => v ? `<div style="display:flex;gap:10px;margin-top:4px"><span class="mu" style="min-width:72px">${k}</span><span>${esc(v)}</span></div>` : '';
+      return `<div style="background:#fff;border-radius:14px;padding:16px 18px;margin:10px 0 14px;border-left:4px solid #e2b53a;box-shadow:0 1px 3px rgba(0,0,0,.08)">
+        ${I.photo_url ? `<img src="${esc(I.photo_url)}" alt="ทุเรียนพันธุ์${esc(I.variety)}" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin-bottom:10px">` : ''}
+        <div style="font-weight:700;font-size:20px">รู้จักพันธุ์${esc(I.variety)}</div>
+        <p style="margin:6px 0 4px">${esc(I.story)}</p>${r('ลักษณะผล', I.fruit)}${r('เนื้อ', I.flesh)}${r('รสชาติ', I.taste)}${r('เหมาะกับ', I.suits)}
+        ${I.source ? `<p class="mu" style="font-size:13px;margin-top:8px">ที่มา: ${esc(I.source)}</p>` : ''}</div>`; })()}
     <div class="grid">${farms.map(({ f, best }) => {
       const img = safeUrl(photoOf(f));
       return `<a class="fc" href="#farm-${esc(f.farm_id)}"><div class="img" style="${img ? `background-image:url('${img}')` : ''}">${img ? '' : 'ยังไม่มีรูปจากสวน'}</div>
-      <div class="b"><h3>${esc(f.farm_name)}</h3><div class="mu">${esc(f.tambon)}${f.accepts_booking ? ' · รับจอง' : ''}</div>
+      <div class="b"><h3>${esc(f.farm_name)}</h3><div class="mu">${esc(area(f))}${f.accepts_booking ? ' · รับจอง' : ''}</div>
       ${best.slice(0, 3).map((x) => `<span class="tag ${has(x.p) ? '' : 'g'}">${esc(x.v)} · ${esc(stat(x.p))}</span>`).join('')}</div></a>`;
-    }).join('') || '<p class="mu">ยังไม่มีสวนที่ตรงกับพันธุ์นี้</p>'}</div>`;
+    }).join('') || `<p class="mu">ยังไม่มีสวนที่ตรงกับพันธุ์นี้${AMPH ? ' ใน อ.' + esc(AMPH) : ''}</p>`}</div>`;
 }
 function setF(i) { filter = i === '' ? '' : VARS[i]; list(); }
+function setA(i) { AMPH = i === '' ? '' : AMPHS[i]; list(); }
 
 /** นับการกดโทร/นำทาง (ครั้งเดียวต่อเครื่องต่อสวนต่อวัน นับที่ Worker) ไม่เก็บข้อมูลผู้ใช้ */
 let CUR = '';
@@ -111,7 +123,7 @@ function detail(id) {
   document.getElementById('app').innerHTML = `<a class="back" href="#">‹ สวนทั้งหมด</a>
   <article class="detail"><div class="cover" style="${cover ? `background-image:url('${cover}')` : ''}"></div><div class="dp">
     <div class="owner"><div class="av" style="${av ? `background-image:url('${av}')` : ''}"></div><div><h2 style="margin:0">${esc(f.farm_name)}</h2>
-    <div class="mu">${esc(f.owner_name || '')} · ${esc(f.tambon)} · ยืนยันโดยสำนักงานเกษตรอำเภอ${f.gap_gi_no ? ' · ' + esc(f.gap_gi_no) : ''}</div></div></div>
+    <div class="mu">${esc(f.owner_name || '')} · ${esc(area(f))} · ยืนยันโดยสำนักงานเกษตรอำเภอ${f.gap_gi_no ? ' · ' + esc(f.gap_gi_no) : ''}</div></div></div>
     ${f.story ? `<p class="story">${esc(f.story)}</p>` : ''}
     <h3>พันธุ์ที่ปลูกและผลผลิตตอนนี้</h3>
     <div class="vs">${vs.map((x) => `<div class="v"><b>${esc(x.v)}</b>${f.trees && f.trees[x.v] ? ` <span class="mu">${f.trees[x.v]} ต้น</span>` : ''}<br>${esc(stat(x.p))}
